@@ -1,0 +1,18 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+[ext_resource type="Script" path="res://scripts/character_definition.gd" id="1"]
+[resource]
+script = ExtResource("1")
+id = "energy_knight"
+title = "에너지 방패 기사"
+description = "타이밍 패링 · 왕의 검격 · 가호 · 권능"
+unlock_level = 21
+parent_ids = PackedStringArray("horn_shield", "greatsword")
+multipliers = {"speed": 1.05}
+additions = {"max_hp": 25.0}
+replace_skill_set = true
+skill_names = PackedStringArray("왕의 검격", "왕의 가호", "왕의 권능")
+attack_cooldown = 0.5
+attack_target_limit = 0
+poise = 40.0
+attack_stagger_power = 30.0
+attack_stagger_duration = 0.20

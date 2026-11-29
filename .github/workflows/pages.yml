@@ -41,6 +41,8 @@ jobs:
         run: timeout 15s godot --headless --path . res://tests/run.tscn
       - name: Verify portrait and landscape layouts
         run: timeout 15s godot --headless --path . res://tests/layout.tscn
+      - name: Verify evolution branches and advanced combat
+        run: timeout 30s godot --headless --path . res://tests/evolutions.tscn
       - name: Verify moving attacks preserve world position
         run: timeout 15s godot --headless --path . res://tests/playback.tscn
       - name: Export Web

@@ -56,20 +56,25 @@ static func apply_stat(f, id: String) -> void:
 		"dash": f.dash_mult *= 0.86
 
 static func evolve(f, choice: Array):
-	if f == null or not is_instance_valid(f): return f
+	if f == null or not is_instance_valid(f) or choice.is_empty() or not f.alive: return f
 	var d = ROSTER.find(choice[0])
-	if d == null or f.evolutions.has(d.id): return f
+	if d == null or f.level < d.unlock_level or f.evolutions.has(d.id): return f
 	if not options_for(f, d.unlock_level).any(func(row): return row[0] == d.id): return f
+	var previous_definition = f.definition
 	if d.evolution_scene != null:
 		f = f.arena.replace_fighter_scene(f, d)
-		# Boss trials normalize growth against base stats, including the new class's base attack.
-		f.base_stats.damage *= d.multipliers.get("damage", 1.0)
 	f.evolutions.append(d.id)
 	f.class_name_text = d.title
 	var old_hp = f.max_hp
+	# Class modifiers are a complete set; invested growth is retained across cross paths.
+	if d.replace_skill_set:
+		for key in previous_definition.additions: f.set(key, f.get(key) - previous_definition.additions[key])
+		for key in previous_definition.multipliers: f.set(key, f.get(key) / previous_definition.multipliers[key])
+		f.base_stats.damage /= previous_definition.multipliers.get("damage", 1.0)
+	f.base_stats.damage *= d.multipliers.get("damage", 1.0)
 	for key in d.multipliers: f.set(key, f.get(key) * d.multipliers[key])
 	for key in d.additions: f.set(key, f.get(key) + d.additions[key])
-	f.hp = minf(f.max_hp, f.hp + maxf(0, f.max_hp - old_hp))
+	f.hp = clampf(f.hp + f.max_hp - old_hp, 1.0, f.max_hp)
 	f.block_reduction = minf(0.82, f.block_reduction)
 	f.attack_target_limit = d.attack_target_limit
 	if d.attack_animation != null:

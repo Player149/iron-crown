@@ -1,0 +1,20 @@
+[gd_resource type="Resource" load_steps=3 format=3]
+[ext_resource type="Script" path="res://scripts/character_definition.gd" id="1"]
+[ext_resource type="PackedScene" path="res://scenes/characters/dual_blade.tscn" id="2"]
+[resource]
+script = ExtResource("1")
+id = "dual_blade"
+title = "안대 쌍검사"
+description = "연속 2타 · 능동 패링 · 크로스"
+unlock_level = 13
+parent_ids = PackedStringArray("swordsman")
+multipliers = {"block_reduction": 0.546875}
+additions = {}
+replace_skill_set = true
+skill_names = PackedStringArray("크로스", "전투 본능")
+attack_cooldown = 0.65
+attack_target_limit = 0
+poise = 20.0
+attack_stagger_power = 18.0
+attack_stagger_duration = 0.20
+evolution_scene = ExtResource("2")

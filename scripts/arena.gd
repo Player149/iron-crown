@@ -41,6 +41,7 @@ var touch_move: Vector2 = Vector2.ZERO
 var touch_attack: bool = false
 var touch_block: bool = false
 var touch_run: bool = false
+var touch_skills: Dictionary = {}
 var effects: Array = []
 var boss_finish_pending: bool = false
 var duel_enemy
@@ -213,6 +214,9 @@ func start_game(boost: bool = false, use_coronation: bool = false) -> void:
 ## Keep player/AI references and accumulated combat state.
 func replace_fighter_scene(old_f, definition: CrownCharacterDefinition):
 	if definition.evolution_scene == null: return old_f
+	# A temporary class buff must never become a permanent copied stat.
+	old_f.clear_match_action()
+	old_f.interrupt_actions()
 	var replacement = definition.evolution_scene.instantiate()
 	replacement.arena = self
 	replacement.definition = definition
@@ -241,12 +245,14 @@ func replace_fighter_scene(old_f, definition: CrownCharacterDefinition):
 		var value = old_f.get(key)
 		replacement.set(key, value.duplicate(true) if value is Dictionary or value is Array else value)
 	# Retain previously unlocked skills when a later evolution changes the model.
-	for slot in old_f.abilities:
-		replacement.equip_ability(slot, old_f.abilities[slot])
+	if not definition.replace_skill_set:
+		for slot in old_f.abilities:
+			replacement.equip_ability(slot, old_f.abilities[slot])
 	# Future projectile, targeting and ranking queries must refer to the new node.
 	var index = fighters.find(old_f)
 	if index >= 0: fighters[index] = replacement
 	if player == old_f: player = replacement
+	if duel_enemy == old_f: duel_enemy = replacement
 	if boss == old_f: boss = replacement
 	for i in participants.size():
 		if participants[i] == old_f: participants[i] = replacement
@@ -318,14 +324,15 @@ func start_duel(player_class: String = "swordsman", enemy_class: String = "hamme
 	player.facing = 0.0
 	duel_enemy.facing = PI
 	for fighter in fighters:
-		for i in maxi(0, balance.duel_level - 1): fighter.grow_level()
+		var test_level := maxi(balance.duel_level, maxi(CrownCatalog.ROSTER.find(player_class).unlock_level, CrownCatalog.ROSTER.find(enemy_class).unlock_level))
+		for i in maxi(0, test_level - 1): fighter.grow_level()
 		fighter.hp = fighter.max_hp
 		fighter.stamina = fighter.max_stamina
 		fighter.xp = 0.0
 		fighter.invuln = 0.0
 		fighter.cooldown = {"attack": 0.0, "dash": 0.0, "e": 0.0, "r": 0.0, "q": 0.0}
-	player = CrownCatalog.evolve(player, [player_class])
-	duel_enemy = CrownCatalog.evolve(duel_enemy, [enemy_class])
+	player = evolve_duel_path(player, player_class)
+	duel_enemy = evolve_duel_path(duel_enemy, enemy_class)
 	player.display_name = "플레이어"
 	duel_enemy.display_name = "AI 상대"
 	player.update_visual()
@@ -333,6 +340,12 @@ func start_duel(player_class: String = "swordsman", enemy_class: String = "hamme
 	camera.position = center
 	ui.show_game()
 	ui.notice("1대1 실전 테스트", "%s VS %s" % [player.class_name_text, duel_enemy.class_name_text])
+
+func evolve_duel_path(f, id: String):
+	var definition = CrownCatalog.ROSTER.find(id)
+	if definition == null or definition.unlock_level <= 1: return f
+	if not definition.parent_ids.is_empty(): f = evolve_duel_path(f, definition.parent_ids[0])
+	return CrownCatalog.evolve(f, [id])
 
 func random_position() -> Vector2:
 	return Vector2(randf_range(100, balance.world_size.x - 100), randf_range(100, balance.world_size.y - 100))
@@ -459,7 +472,7 @@ func nearest_fighter(at: Vector2, distance: float):
 			best = f
 	return best
 
-func deal_damage(target, amount: float, source, direction_to_hit: Vector2 = Vector2.ZERO, stagger_power: float = 0.0, stagger_duration: float = 0.0) -> float:
+func deal_damage(target, amount: float, source, direction_to_hit: Vector2 = Vector2.ZERO, stagger_power: float = 0.0, stagger_duration: float = 0.0, groggy_multiplier: float = 1.0) -> float:
 	if not target.alive or target.invuln > 0: return 0
 	if coronation != null and coronation.phase == 2:
 		if not coronation.bracket.can_target(source, target): return 0
@@ -488,16 +501,20 @@ func deal_damage(target, amount: float, source, direction_to_hit: Vector2 = Vect
 			direction_to_hit = source.position - target.position
 		amount *= target.incoming_damage_multiplier(direction_to_hit)
 	var final = maxf(1, amount * (1 - reduction))
+	if target is CrownFighter:
+		final = target.absorb_temporary_shield(final)
+	if final <= 0.0: return 0.0
+	final = minf(final, maxf(0.0, target.hp))
 	if duel:
 		# A fully absorbed shield hit is not a damage contribution.
 		target.damage_contributors[source.get_instance_id()] = combat_clock()
 		if coronation != null: coronation.record_damage(target, source, minf(final, target.hp))
 	target.hp -= final
 	if target is CrownFighter and target.hp > 0 and not was_blocking:
-		target.add_groggy(balance.groggy_hit)
+		target.add_groggy(balance.groggy_hit * groggy_multiplier)
 		target.apply_hitstun(stagger_power, stagger_duration)
 	if source is CrownFighter:
-		source.hp = minf(source.max_hp, source.hp + final * source.lifesteal)
+		source.heal_from_hit(final, target)
 		add_xp(source, minf(balance.hit_xp_cap, final * balance.hit_xp_per_damage))
 		if mode == "boss" and target == boss: source.boss_damage += final
 	float_text(target.position, str(roundi(final)), Color("f6d8da"))
@@ -519,6 +536,10 @@ func kill_target(target, killer) -> void:
 	if not target.alive: return
 	target.hp = 0
 	if target is CrownFighter:
+		target.clear_match_action()
+		target.temporary_shield = 0.0
+		target.slow_left = 0.0
+		target.slow_multiplier = 1.0
 		target.interrupt_actions()
 		target.reset_hitstun()
 	target.alive = false
@@ -604,7 +625,7 @@ func add_xp(f, amount: float) -> void:
 		f.grow_level()
 		if f.is_player:
 			run_gold += roundi((balance.level_gold_base + f.level * balance.level_gold_per_level) * f.gold_bonus)
-			if not CrownCatalog.options_for(f, f.level).is_empty(): choices.append({"kind": "evolution", "level": f.level})
+			if CrownCatalog.EVOLUTIONS.has(f.level): choices.append({"kind": "evolution", "level": f.level})
 			sound("level", f)
 		else:
 			CrownBuilds.allocate_ai(f)
@@ -638,6 +659,7 @@ func start_boss(manual: bool = false) -> void:
 		return
 	snapshots.clear()
 	for f in fighters:
+		f.clear_match_action()
 		var values = f.snapshot_stats()
 		for key in ["position", "hp", "stamina", "exhaustion_left", "damage_contributors", "attack_lock", "groggy", "groggy_decay_left", "groggy_immunity", "alive", "invuln", "combat_left", "no_hit_time", "groggy_left", "dash_left", "dash_velocity", "cooldown"]: values[key] = f.get(key).duplicate() if key in ["cooldown", "damage_contributors"] else f.get(key)
 		snapshots.append({"fighter": f, "values": values})
@@ -683,6 +705,7 @@ func finish_boss(victory: bool) -> void:
 		elif victory: reward = roundi(100000.0 * participants.size() * minf(1, player.boss_damage / boss.max_hp))
 	run_gold += reward
 	for s in snapshots:
+		s.fighter.clear_match_action()
 		for key in s.values: s.fighter.set(key, s.values[key].duplicate() if key in ["cooldown", "damage_contributors"] else s.values[key])
 		s.fighter.interrupt_actions()
 		s.fighter.reset_hitstun()

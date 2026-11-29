@@ -465,18 +465,20 @@ func run() -> void:
 	p = game.player
 	for i in 24: p.grow_level()
 	for level in [6, 13, 21]:
-		p = CrownCatalog.evolve(p, CrownCatalog.EVOLUTIONS[level][0])
+		p = CrownCatalog.evolve(p, CrownCatalog.options_for(p, level)[0])
 	check(p == game.player and p.evolutions.size() == 3, "Later evolutions retain the replaced player actor")
-	check(not p.abilities.has("e") and p.abilities.has("r") and p.abilities.has("q"), "Existing Lv15/Lv25 skills remain available")
+	check(p.has_skill("e") and p.has_skill("r") and p.has_skill("q"), "Final evolution owns E/R/Q skills")
 	p.skill("r")
-	p.skill("q")
-	check(p.cooldown.r > 0 and p.cooldown.q > 0, "Later evolution skills execute")
+	check(p.cooldown.r > 0, "Later evolution skill executes")
 	check(game.get_node("Projectiles").get_child_count() == 0, "Skill input waits for animation event")
-	p.ability_players.q.advance(0.201)
+	p.advance_combat_animations(0.3)
 	await get_tree().process_frame
-	check(game.get_node("Projectiles").get_child_count() == 12, "Lv25 skill animation event launches projectiles")
-	p.resolve_skill_hit("q")
-	check(game.get_node("Projectiles").get_child_count() == 12, "Repeated event cannot duplicate consumed cast")
+	check(game.get_node("Projectiles").get_child_count() == 1, "Final hammer skill launches its returning weapon")
+	p.action_event("hammer_throw", 0)
+	check(game.get_node("Projectiles").get_child_count() == 1, "Repeated event cannot duplicate consumed cast")
+	p.advance_combat_animations(0.3)
+	p.skill("q")
+	check(p.cooldown.q > 0, "Final Q unlocks")
 	check(game.spawn_fighter(false).abilities.is_empty(), "Equipped skills are isolated per fighter")
 	var hp_before: float = p.hp
 	var damage_before: float = p.damage

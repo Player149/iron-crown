@@ -86,6 +86,10 @@ var ai_reacting: bool = false
 var ai_defense_recovery: float = 0.0
 var swing_hit_time: float = -1.0
 var respawn_timer: float = 0
+var temporary_shield: float = 0.0
+var shield_left: float = 0.0
+var slow_left: float = 0.0
+var slow_multiplier: float = 1.0
 
 func _ready() -> void:
 	max_hp = arena.balance.starting_hp
@@ -129,6 +133,23 @@ func advance_combat_animations(dt: float) -> void:
 func incoming_damage_multiplier(_direction_to_hit: Vector2) -> float:
 	return 1.0
 
+func absorb_temporary_shield(amount: float) -> float:
+	var absorbed := minf(temporary_shield, amount)
+	temporary_shield -= absorbed
+	return amount - absorbed
+
+func gain_shield(fraction: float, duration: float) -> void:
+	temporary_shield = maxf(temporary_shield, max_hp * fraction)
+	shield_left = maxf(shield_left, duration)
+
+func apply_slow(duration: float, multiplier: float) -> void:
+	slow_left = maxf(slow_left, duration)
+	slow_multiplier = minf(slow_multiplier, multiplier)
+
+func heal_from_hit(actual_damage: float, target) -> void:
+	if target is CrownFighter:
+		hp = minf(max_hp, hp + actual_damage * lifesteal)
+
 func snapshot_stats() -> Dictionary:
 	var result = {}
 	for key in ["max_hp", "max_stamina", "damage", "speed", "attack_speed", "armor", "crit", "lifesteal", "skill_power", "xp_gain", "body_scale", "dash_mult", "block_reduction", "gold_bonus"]:
@@ -138,6 +159,10 @@ func snapshot_stats() -> Dictionary:
 func tick(dt: float) -> void:
 	if not alive:
 		return
+	shield_left = maxf(0.0, shield_left - dt)
+	if shield_left <= 0.0: temporary_shield = 0.0
+	slow_left = maxf(0.0, slow_left - dt)
+	if slow_left <= 0.0: slow_multiplier = 1.0
 	for key in cooldown:
 		cooldown[key] = maxf(0, cooldown[key] - dt)
 	invuln = maxf(0, invuln - dt)
@@ -173,7 +198,7 @@ func tick(dt: float) -> void:
 		if coronation_effect > 0.0: speed_factor = arena.coronation_rules.haste_movement
 		elif coronation_effect < 0.0: speed_factor = arena.coronation_rules.slow_movement
 	coronation_effect = move_toward(coronation_effect, 0.0, dt)
-	position += velocity * dt * speed_factor
+	position += velocity * dt * speed_factor * slow_multiplier
 	var bounds: Rect2 = arena.fighter_bounds(self)
 	position = position.clamp(bounds.position + Vector2.ONE * 30, bounds.end - Vector2.ONE * 30)
 	if no_hit_time >= arena.balance.regen_delay and (arena.coronation == null or arena.coronation.phase != 2):

@@ -1,0 +1,20 @@
+[gd_resource type="Resource" load_steps=3 format=3]
+[ext_resource type="Script" path="res://scripts/character_definition.gd" id="1"]
+[ext_resource type="PackedScene" path="res://scenes/characters/horn_shield.tscn" id="2"]
+[resource]
+script = ExtResource("1")
+id = "horn_shield"
+title = "뿔 방패병"
+description = "방패 게이지 · 박치기 · 철벽 돌진"
+unlock_level = 13
+parent_ids = PackedStringArray("shieldbearer", "spearman")
+multipliers = {"damage": 0.8}
+additions = {}
+replace_skill_set = true
+skill_names = PackedStringArray("뿔 박치기", "철벽 돌진")
+attack_cooldown = 0.85
+attack_target_limit = 0
+poise = 40.0
+attack_stagger_power = 23.0
+attack_stagger_duration = 0.20
+evolution_scene = ExtResource("2")

@@ -9,6 +9,8 @@ var last_touch_mode: bool = false
 var compact: bool = false
 var stat_rows: Dictionary = {}
 var evolution_choice_count: int = 0
+var offered_evolutions: Array = []
+var active_evolution_level: int = 0
 var balance_lab_running := false
 var balance_lab_status: Label
 @onready var stat_panel: PanelContainer = $Root/HUD/StatPanel
@@ -142,6 +144,8 @@ func show_game() -> void:
 	hud.show()
 	refresh_growth_panels()
 	touch.clear_input()
+	if arena.choice_open and active_evolution_level > 0 and arena.mode == "play":
+		show_choices({"kind": "evolution", "level": active_evolution_level})
 
 func clear_modal(title: String, subtitle: String = "") -> void:
 	for c in panel.get_children():
@@ -200,6 +204,8 @@ func show_choices(event: Dictionary) -> void:
 		arena.process_choices()
 		return
 	var options: Array = CrownCatalog.options_for(arena.player, event.level)
+	active_evolution_level = event.level
+	offered_evolutions = options.duplicate(true)
 	if options.is_empty():
 		arena.choice_open = false
 		arena.process_choices()
@@ -224,7 +230,12 @@ func show_choices(event: Dictionary) -> void:
 
 func select_evolution(selected: Array) -> void:
 	if not evolution_panel.visible or arena == null or arena.mode != "play": return
+	if not is_instance_valid(arena.player) or not arena.player.alive: return
+	if selected.is_empty() or not offered_evolutions.any(func(row): return row[0] == selected[0]): return
 	CrownCatalog.evolve(arena.player, selected)
+	if not arena.player.evolutions.has(selected[0]): return
+	offered_evolutions.clear()
+	active_evolution_level = 0
 	evolution_panel.hide()
 	arena.choice_open = false
 	refresh_growth_panels()
@@ -286,15 +297,20 @@ func show_balance_results(records: Array, failures: int) -> void:
 	add_button("다시 실험하기", show_balance_lab)
 	add_button("메인 메뉴", show_menu)
 
-func show_duel_select(player_pick: String = "", enemy_pick: String = "") -> void:
-	if player_pick.is_empty():
-		clear_modal("1대1 테스트 · 내 직업 선택", "Lv.6 동일 스탯 · 아이템/룬/XP/몬스터 없이 대전")
-		for choice in CrownCatalog.EVOLUTIONS[6]:
+func show_duel_select(player_pick: String = "", enemy_pick: String = "", tier: int = 0) -> void:
+	if tier == 0:
+		clear_modal("1대1 테스트 · 진화 단계 선택", "내 직업 선택" if player_pick.is_empty() else "AI 상대 선택 · 내 직업: " + CrownCatalog.ROSTER.find(player_pick).title)
+		for level in [6, 13, 21]:
+			var selected_level: int = level
+			add_button("Lv.%d · %d종" % [level, CrownCatalog.EVOLUTIONS[level].size()], func(): show_duel_select(player_pick, enemy_pick, selected_level))
+	elif player_pick.is_empty():
+		clear_modal("1대1 테스트 · 내 직업 선택", "양쪽 동일 레벨 · 선택한 직업 중 높은 해금 레벨 적용")
+		for choice in CrownCatalog.EVOLUTIONS[tier]:
 			var selected_id: String = choice[0]
 			add_button(choice[1], func(): show_duel_select(selected_id))
 	else:
 		clear_modal("1대1 테스트 · AI 직업 선택", "내 직업: %s" % CrownCatalog.ROSTER.find(player_pick).title)
-		for choice in CrownCatalog.EVOLUTIONS[6]:
+		for choice in CrownCatalog.EVOLUTIONS[tier]:
 			var selected_id: String = choice[0]
 			add_button(choice[1], func(): arena.start_duel(player_pick, selected_id))
 		add_button("이전 · 내 직업 다시 선택", show_duel_select)
@@ -454,6 +470,7 @@ func update_hud() -> void:
 	var slots = ["평타", "대시", "E", "R", "Q"]
 	var keys = ["attack", "dash", "e", "r", "q"]
 	for i in 5:
+		if i >= 2 and p.has_method("skill_name") and not p.skill_name(keys[i]).is_empty() and not compact: slots[i] += " " + p.skill_name(keys[i])
 		if i >= 2 and p.evolutions.size() < i - 1 and arena.mode not in ["duel", "duel_result"]: slots[i] += " Lv.%d" % [6, 13, 21][i - 2]
 		elif p.cooldown[keys[i]] > 0: slots[i] += " %.1f" % p.cooldown[keys[i]]
 	hud.get_node("Skills").text = "   |   ".join(slots)

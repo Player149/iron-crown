@@ -1,0 +1,20 @@
+[gd_resource type="Resource" load_steps=3 format=3]
+[ext_resource type="Script" path="res://scripts/character_definition.gd" id="1"]
+[ext_resource type="PackedScene" path="res://scenes/characters/sky_knight.tscn" id="2"]
+[resource]
+script = ExtResource("1")
+id = "sky_knight"
+title = "천공의 기사"
+description = "날개 회피 · 섬광 · 빛의 검우 · 심판"
+unlock_level = 21
+parent_ids = PackedStringArray("dual_blade", "high_spearman")
+multipliers = {"speed": 1.1}
+additions = {}
+replace_skill_set = true
+skill_names = PackedStringArray("섬광", "빛의 검우", "천상의 심판")
+attack_cooldown = 0.48
+attack_target_limit = 0
+poise = 25.0
+attack_stagger_power = 25.0
+attack_stagger_duration = 0.20
+evolution_scene = ExtResource("2")

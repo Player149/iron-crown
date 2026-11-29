@@ -8,6 +8,8 @@ extends Node2D
 ## Barrier-only pool; a full hit is absorbed if the pool had any durability.
 @export var meter_max: float = 100.0
 @export var meter_regen: float = 12.0
+@export var frontal_only: bool = false
+@export var active_parry_only: bool = false
 const BARRIER_BREAK_DURATION: float = 3.0
 const BARRIER_DRAIN_MULTIPLIER: float = 0.5
 const PARRY_COOLDOWN: float = 4.0
@@ -78,7 +80,7 @@ func on_guard_raised() -> void:
 	using_fallback = false
 	phase = "hold"
 	blocking = true
-	if mode == "timed" and parry_cooldown_left <= 0.0:
+	if mode == "timed" and parry_cooldown_left <= 0.0 and not active_parry_only:
 		perfect_left = fighter.arena.balance.perfect_guard_window
 	if not requested: lower()
 
@@ -124,8 +126,12 @@ func absorb_hit() -> bool:
 
 ## Returns -1 for an unblocked hit, otherwise the shield damage reduction.
 func receive_hit(source, incoming_damage: float = 0.0) -> float:
+	if frontal_only and is_instance_valid(source):
+		var offset: Vector2 = source.position - fighter.position
+		if not offset.is_zero_approx() and absf(angle_difference(fighter.facing, offset.angle())) > PI / 3.0: return -1.0
 	var perfect = mode == "timed" and blocking and phase == "hold" and perfect_left > 0.0 and parry_cooldown_left <= 0.0
 	if not absorb_hit(): return -1.0
+	if fighter.has_method("on_guarded_hit"): fighter.on_guarded_hit(source, perfect)
 	var arena = fighter.arena
 	arena.fx_ring(fighter.position, 45, Color("91dfff"), 0.2)
 	if mode != "simple" and source is CrownFighter:

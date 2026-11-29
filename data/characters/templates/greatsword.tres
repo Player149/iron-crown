@@ -1,0 +1,18 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+[ext_resource type="Script" path="res://scripts/character_definition.gd" id="1"]
+[resource]
+script = ExtResource("1")
+id = "greatsword"
+title = "대검병"
+description = "넓은 강타 · 연계1 · 홀드 필살기"
+unlock_level = 13
+parent_ids = PackedStringArray("swordsman", "hammerman")
+multipliers = {}
+additions = {}
+replace_skill_set = true
+skill_names = PackedStringArray("연계1", "필살기")
+attack_cooldown = 1.05
+attack_target_limit = 0
+poise = 35.0
+attack_stagger_power = 42.0
+attack_stagger_duration = 0.20

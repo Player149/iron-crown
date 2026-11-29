@@ -1,0 +1,20 @@
+[gd_resource type="Resource" load_steps=3 format=3]
+[ext_resource type="Script" path="res://scripts/character_definition.gd" id="1"]
+[ext_resource type="PackedScene" path="res://scenes/characters/four_arms.tscn" id="2"]
+[resource]
+script = ExtResource("1")
+id = "four_arms"
+title = "네 팔 괴물"
+description = "연속 2타 · 흡혈 · 괴력 · 폭주"
+unlock_level = 21
+parent_ids = PackedStringArray("dual_blade", "double_axe")
+multipliers = {"body_scale": 1.2, "block_reduction": 0.625}
+additions = {"max_hp": 40.0, "lifesteal": 0.08}
+replace_skill_set = true
+skill_names = PackedStringArray("포식", "괴력", "폭주")
+attack_cooldown = 0.7
+attack_target_limit = 0
+poise = 55.0
+attack_stagger_power = 28.0
+attack_stagger_duration = 0.20
+evolution_scene = ExtResource("2")

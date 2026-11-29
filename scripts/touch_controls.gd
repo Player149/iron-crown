@@ -43,6 +43,7 @@ func clear_input() -> void:
 	arena.touch_attack = false
 	arena.touch_block = false
 	arena.touch_run = false
+	arena.touch_skills.clear()
 
 func _input(event: InputEvent) -> void:
 	if arena == null or not arena.active(): return
@@ -61,6 +62,7 @@ func _input(event: InputEvent) -> void:
 				for b in button_layout():
 					if event.position.distance_to(b[2]) <= b[3]:
 						active_buttons[event.index] = b[0]
+						if b[0] in ["e", "r", "q"]: arena.touch_skills[b[0]] = true
 						if b[0] == "dash": arena.player.dash(arena.touch_move)
 						elif b[0] in ["e", "r", "q"]: arena.player.skill(b[0])
 		else:
@@ -72,6 +74,7 @@ func _input(event: InputEvent) -> void:
 		arena.touch_attack = active_buttons.values().has("attack")
 		arena.touch_block = active_buttons.values().has("block")
 		arena.touch_run = active_buttons.values().has("run")
+		for key in ["e", "r", "q"]: arena.touch_skills[key] = active_buttons.values().has(key)
 	elif event is InputEventScreenDrag and event.index == joystick_id:
 		knob = (event.position - origin).limit_length(50)
 		arena.touch_move = knob / 50

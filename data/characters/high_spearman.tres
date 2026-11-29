@@ -1,0 +1,20 @@
+[gd_resource type="Resource" load_steps=3 format=3]
+[ext_resource type="Script" path="res://scripts/character_definition.gd" id="1"]
+[ext_resource type="PackedScene" path="res://scenes/characters/high_spearman.tscn" id="2"]
+[resource]
+script = ExtResource("1")
+id = "high_spearman"
+title = "상위 창병"
+description = "긴 찌르기 · 가드 반격 · 추적 돌격"
+unlock_level = 13
+parent_ids = PackedStringArray("spearman")
+multipliers = {}
+additions = {}
+replace_skill_set = true
+skill_names = PackedStringArray("돌진!", "목표를 향해")
+attack_cooldown = 0.75
+attack_target_limit = 0
+poise = 18.0
+attack_stagger_power = 25.0
+attack_stagger_duration = 0.20
+evolution_scene = ExtResource("2")

@@ -1,0 +1,18 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+[ext_resource type="Script" path="res://scripts/character_definition.gd" id="1"]
+[resource]
+script = ExtResource("1")
+id = "double_axe"
+title = "양날도끼병"
+description = "3타 회전 · 출혈 · 전장 난입"
+unlock_level = 13
+parent_ids = PackedStringArray("hammerman")
+multipliers = {}
+additions = {}
+replace_skill_set = true
+skill_names = PackedStringArray("치명적인 공격", "전장 난입")
+attack_cooldown = 0.95
+attack_target_limit = 0
+poise = 42.0
+attack_stagger_power = 38.0
+attack_stagger_duration = 0.20

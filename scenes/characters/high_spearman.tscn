@@ -1,0 +1,29 @@
+[gd_scene load_steps=7 format=3]
+[ext_resource type="PackedScene" path="res://scenes/characters/base_knight.tscn" id="1"]
+[ext_resource type="Script" path="res://scripts/characters/advanced_fighter.gd" id="2"]
+[ext_resource type="Resource" path="res://data/characters/templates/high_spearman.tres" id="3"]
+[ext_resource type="Texture2D" path="res://assets/evolutions/high_spearman_weapon.svg" id="4"]
+[ext_resource type="Texture2D" path="res://assets/evolutions/high_spearman_armor.svg" id="5"]
+[ext_resource type="Script" path="res://scripts/components/shield_guard.gd" id="6"]
+[node name="high_spearman" instance=ExtResource("1")]
+script = ExtResource("2")
+definition = ExtResource("3")
+archetype = "high_spearman"
+normal_power = 1
+normal_seconds = 0.75
+attack_range_override = 152.0
+attack_arc_override_degrees = 35.0
+skill_cooldowns = Vector3(6, 12, 0)
+[node name="WeaponPivot2" parent="Visual/WeaponPivot1" index="0"]
+position = Vector2(-24, 0)
+[node name="Sword" parent="Visual/WeaponPivot1/WeaponPivot2" index="0"]
+position = Vector2(0, -25)
+texture = ExtResource("4")
+[node name="Armor" type="Sprite2D" parent="Visual"]
+texture = ExtResource("5")
+[node name="Guard" type="Node2D" parent="."]
+script = ExtResource("6")
+shield_path = NodePath("../Visual/Armor")
+mode = "simple"
+frontal_only = true
+active_parry_only = false

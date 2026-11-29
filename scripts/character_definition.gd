@@ -16,6 +16,9 @@ extends Resource
 @export var attack_animation: Animation
 @export var attack_cooldown: float = 0.56
 @export var attack_target_limit: int = 2
+## Advanced evolutions own a complete E/R/Q set instead of inheriting old abilities.
+@export var replace_skill_set: bool = false
+@export var skill_names: PackedStringArray = []
 
 @export_group("Hitstun")
 @export var poise: float = 10.0
