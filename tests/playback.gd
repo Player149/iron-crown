@@ -26,8 +26,12 @@ func run() -> void:
 			push_error("World position jumped during moving attack: %s -> %s" % [previous, current])
 			failures += 1
 		previous = current
-	if game.player.position.x - origin.x < 200:
-		push_error("Movement input did not advance the player while attacking")
+	game.touch_attack = false
+	for i in 60: await get_tree().physics_frame
+	var recovered: Vector2 = game.player.position
+	for i in 30: await get_tree().physics_frame
+	if game.player.position.x - recovered.x < 50:
+		push_error("Movement did not resume after recovery")
 		failures += 1
 	game.set_physics_process(false)
 	game.queue_free()

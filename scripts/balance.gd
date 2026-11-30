@@ -16,7 +16,7 @@ extends Resource
 @export var groggy_recovery_immunity: float = 1.0
 @export_category("Hitstun")
 @export var hitstun_min_duration: float = 0.10
-@export var hitstun_recovery_immunity: float = 0.50
+@export var hitstun_recovery_immunity: float = 1.0
 @export_category("Stamina - timed combat")
 @export var stamina_max: float = 100.0
 @export var stamina_regen: float = 35.0
@@ -52,7 +52,8 @@ extends Resource
 @export var xp_curve := 2.7
 @export var sprint_multiplier := 1.42
 @export var guard_move_multiplier := 0.5
-@export var swing_move_multiplier := 0.75
+@export var swing_move_multiplier := 0.0
+@export var skill_swing_move_multiplier := 0.75
 @export var dash_seconds := 0.17
 @export var dash_speed := 690.0
 @export var dash_immunity_seconds := 0.22

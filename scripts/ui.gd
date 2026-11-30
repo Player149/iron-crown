@@ -47,6 +47,13 @@ func _ready() -> void:
 	box.add_child(lab_button)
 	box.move_child(lab_button, box.get_node("Shop").get_index())
 	lab_button.pressed.connect(show_balance_lab)
+	var training_button := Button.new()
+	training_button.name = "CharacterTraining"
+	training_button.text = "캐릭터 연습장 · 외형 / 모션 / 스킬"
+	training_button.custom_minimum_size = Vector2(0, 50)
+	box.add_child(training_button)
+	box.move_child(training_button, box.get_node("Shop").get_index())
+	training_button.pressed.connect(show_training_select)
 	# Build small click targets inside the editor-authored HUD panel.
 	for i in CrownBuilds.ORDER.size():
 		var stat: String = CrownBuilds.ORDER[i]
@@ -297,6 +304,21 @@ func show_balance_results(records: Array, failures: int) -> void:
 	add_button("다시 실험하기", show_balance_lab)
 	add_button("메인 메뉴", show_menu)
 
+func show_training_select(tier: int = 0) -> void:
+	arena.paused = true
+	clear_modal("캐릭터 연습장", "빈 공간과 무한 체력 더미 하나 · 실제 캐릭터 모션과 스킬 테스트")
+	if tier == 0:
+		add_button("기본 · 나뭇가지 전사", func(): arena.start_training("knight"))
+		for level in [6, 13, 21]:
+			var selected_level: int = level
+			add_button("Lv.%d 캐릭터 선택" % level, func(): show_training_select(selected_level))
+	else:
+		for choice in CrownCatalog.EVOLUTIONS[tier]:
+			var selected_id: String = choice[0]
+			add_button(choice[1], func(): arena.start_training(selected_id))
+		add_button("이전 · 진화 단계", show_training_select)
+	add_button("메인 메뉴", arena.return_menu)
+
 func show_duel_select(player_pick: String = "", enemy_pick: String = "", tier: int = 0) -> void:
 	if tier == 0:
 		clear_modal("1대1 테스트 · 진화 단계 선택", "내 직업 선택" if player_pick.is_empty() else "AI 상대 선택 · 내 직업: " + CrownCatalog.ROSTER.find(player_pick).title)
@@ -329,7 +351,8 @@ func show_pause(open: bool) -> void:
 		modal.hide()
 		return
 	var details := "L: 레벨업 테스트 · B: 보스전 테스트 (Lv.10 이상)"
-	if arena.mode == "duel": details = "1대1 테스트 · 같은 레벨의 AI와 대전 중"
+	if arena.mode == "training": details = "캐릭터 연습장 · WASD 이동 / 마우스 공격 / Space 대시 / E R Q 스킬 / F3 범위"
+	elif arena.mode == "duel": details = "1대1 테스트 · 같은 레벨의 AI와 대전 중"
 	elif arena.coronation != null: details = "영광의 대관 · 철혈 순위 경쟁"
 	clear_modal("잠시 쉬어가기", details)
 	add_button("계속하기", func():
@@ -345,6 +368,12 @@ func show_pause(open: bool) -> void:
 		add_button("직업 다시 선택", func():
 			arena.return_menu()
 			show_duel_select())
+	if arena.mode == "training":
+		add_button("캐릭터 변경", show_training_select)
+		add_button("연습장 초기화 · 기력 / 쿨타임 / 더미", func(): arena.start_training(arena.duel_player_class))
+		add_button("공격 범위 표시 전환 (F3)", func():
+			arena.player.show_attack_range = not arena.player.show_attack_range
+			arena.player.queue_redraw())
 	add_button("메뉴로 돌아가기", arena.return_menu)
 
 func show_coronation_result(ranking: Array) -> void:
@@ -427,12 +456,12 @@ func update_hud() -> void:
 	hud.get_node("Info/Health").value = 100 * p.hp / p.max_hp
 	hud.get_node("Info/Stamina").value = 100 * p.stamina / p.max_stamina
 	hud.get_node("Info/Groggy").value = 100 * p.groggy / arena.balance.groggy_threshold
-	hud.get_node("Info/XP").value = 0 if arena.mode in ["duel", "duel_result"] else (100 if p.level >= arena.balance.max_level else 100 * p.xp / arena.balance.xp_needed(p.level))
-	hud.get_node("Info/Stats").text = ("HP %d/%d · 기력 %d/%d · 그로기 %d\n공격 %d · 직업 %s" % [ceili(p.hp), roundi(p.max_hp), ceili(p.stamina), roundi(p.max_stamina), floori(p.groggy), roundi(p.damage), p.class_name_text]) if arena.mode in ["duel", "duel_result"] else ("HP %d/%d · 기력 %d/%d · 그로기 %d\n골드 %d · 처치 %d · 공격 %d" % [ceili(p.hp), roundi(p.max_hp), ceili(p.stamina), roundi(p.max_stamina), floori(p.groggy), arena.run_gold, arena.run_kills, roundi(p.damage)])
+	hud.get_node("Info/XP").value = 0 if arena.mode in ["duel", "duel_result", "training"] else (100 if p.level >= arena.balance.max_level else 100 * p.xp / arena.balance.xp_needed(p.level))
+	hud.get_node("Info/Stats").text = ("HP %d/%d · 기력 %d/%d · 그로기 %d\n공격 %d · 직업 %s" % [ceili(p.hp), roundi(p.max_hp), ceili(p.stamina), roundi(p.max_stamina), floori(p.groggy), roundi(p.damage), p.class_name_text]) if arena.mode in ["duel", "duel_result", "training"] else ("HP %d/%d · 기력 %d/%d · 그로기 %d\n골드 %d · 처치 %d · 공격 %d" % [ceili(p.hp), roundi(p.max_hp), ceili(p.stamina), roundi(p.max_stamina), floori(p.groggy), arena.run_gold, arena.run_kills, roundi(p.damage)])
 	if p.guard != null and p.guard.mode == "barrier":
 		hud.get_node("Info/Stats").text += " · 방패 %d/%d" % [ceili(p.guard.meter), roundi(p.guard.meter_max)]
 	hud.get_node("Info/Status").text = ("탈진 %.1f초" % p.exhaustion_left) if p.exhaustion_left > 0 else (("그로기 %.1f초" % p.groggy_left) if p.groggy_left > 0 else (("경직 %.2f초" % p.hitstun_left) if p.hitstun_left > 0 else ("전투 중 %.1f초" % p.combat_left if p.combat_left > 0 else p.class_name_text + " · 비전투")))
-	if arena.mode in ["duel", "duel_result"] and is_instance_valid(arena.duel_enemy):
+	if arena.mode in ["duel", "duel_result", "training"] and is_instance_valid(arena.duel_enemy):
 		var opponent = arena.duel_enemy
 		var opponent_barrier = " · 방패 %d" % ceili(opponent.guard.meter) if opponent.guard != null and opponent.guard.mode == "barrier" else ""
 		hud.get_node("Boss").text = "AI %s (%s) · HP %d/%d\n기력 %d · 그로기 %d%s" % [opponent.class_name_text, CrownBuilds.profile_title(opponent.ai_build), ceili(opponent.hp), roundi(opponent.max_hp), ceili(opponent.stamina), floori(opponent.groggy), opponent_barrier]
@@ -443,7 +472,10 @@ func update_hud() -> void:
 	ranking.sort_custom(func(a, b): return a.level > b.level if a.level != b.level else a.kills > b.kills)
 	var rank_text = "ARENA RANKING\n"
 	for f in ranking.slice(0, 5): rank_text += "%s%s Lv.%d\n" % [f.display_name, "" if f.is_player else " [%s]" % CrownBuilds.profile_title(f.ai_build), f.level]
-	hud.get_node("Leaderboard").text = "1 VS 1 · %s" % time_text(arena.elapsed) if arena.mode in ["duel", "duel_result"] else rank_text
+	hud.get_node("Leaderboard").text = "1 VS 1 · %s" % time_text(arena.elapsed) if arena.mode in ["duel", "duel_result", "training"] else rank_text
+	if arena.mode == "training":
+		hud.get_node("Boss").text = "연습 더미 · HP ∞\n누적 피해 %.0f · 타격 %d" % [arena.training_damage, arena.training_hits]
+		hud.get_node("Leaderboard").text = "캐릭터 연습장\nESC · 변경 / 초기화\nF3 · 공격 범위"
 	if arena.coronation != null:
 		var match_data = arena.coronation
 		var phase_text: String = ["전장 성장", "중앙으로 이동", "중앙 결전"][match_data.phase]
@@ -471,7 +503,7 @@ func update_hud() -> void:
 	var keys = ["attack", "dash", "e", "r", "q"]
 	for i in 5:
 		if i >= 2 and p.has_method("skill_name") and not p.skill_name(keys[i]).is_empty() and not compact: slots[i] += " " + p.skill_name(keys[i])
-		if i >= 2 and p.evolutions.size() < i - 1 and arena.mode not in ["duel", "duel_result"]: slots[i] += " Lv.%d" % [6, 13, 21][i - 2]
+		if i >= 2 and p.evolutions.size() < i - 1 and arena.mode not in ["duel", "duel_result", "training"]: slots[i] += " Lv.%d" % [6, 13, 21][i - 2]
 		elif p.cooldown[keys[i]] > 0: slots[i] += " %.1f" % p.cooldown[keys[i]]
 	hud.get_node("Skills").text = "   |   ".join(slots)
 
@@ -501,6 +533,9 @@ func refresh_layout(force: bool = false) -> void:
 	var width = float(logical.x)
 	var height = float(logical.y)
 	box.custom_minimum_size.x = minf(540, width - 40)
+	box.add_theme_constant_override("separation", 6)
+	for child in box.get_children():
+		if child is Button: child.custom_minimum_size.y = 44
 	panel.custom_minimum_size.x = minf(650, width - 40)
 	box.get_node("Title").add_theme_font_size_override("font_size", 46 if compact else 58)
 	box.get_node("Help").text = "WASD 이동 · 좌클릭 공격 · 우클릭 막기

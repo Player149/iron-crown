@@ -264,6 +264,50 @@ func run() -> void:
 	game.touch_skills.r = false
 	mobile.tick(0.1)
 	check(mobile.charge_key.is_empty() and mobile.action == "finisher", "Mobile skill release fires charged attack")
+	# Regression: every evolved basic shares movement/cancel rules.
+	game.start_duel()
+	game.touch_mode = true
+	game.touch_move = Vector2.RIGHT
+	for level in [13, 21]:
+		for row in CrownCatalog.EVOLUTIONS[level]:
+			game.start_duel()
+			for fighter in game.fighters: fighter.invuln = 999.0
+			var actor = ready_actor(row[0])
+			actor.position = game.fighter_bounds(actor).get_center()
+			actor.attack()
+			if not actor.charge_key.is_empty(): actor.release_charge()
+			check(actor.basic_swing, row[0] + " marks actual basic motion")
+			var origin: Vector2 = actor.position
+			actor.tick(0.01)
+			near(actor.position.distance_to(origin), 0.0, row[0] + " stops during startup")
+			advance(actor, actor.normal_seconds * 0.8 if row[0] != "ultimate_hammer" else 0.6)
+			origin = actor.position
+			actor.tick(0.01)
+			near(actor.position.distance_to(origin), 0.0, row[0] + " stops during recovery")
+			actor.dash(Vector2.RIGHT)
+			check(actor.dash_left > 0.0 and actor.action.is_empty() and not actor.basic_swing, row[0] + " dash cancels basic")
+			reset_action(actor)
+			actor.attack()
+			if not actor.charge_key.is_empty(): actor.release_charge()
+			actor.skill("e")
+			check(not actor.basic_swing and not actor.action.is_empty(), row[0] + " skill cancels basic")
+			actor.queue_free()
+	game.touch_move = Vector2.ZERO
+	for id in ["hammerman", "ultimate_hammer", "greatsword"]:
+		game.start_duel()
+		var actor = ready_actor(id)
+		if id == "greatsword": actor.skill("r")
+		else: actor.attack()
+		actor.charge_time = 1.0
+		actor.dash(Vector2.RIGHT)
+		near(actor.charge_time, 1.0, id + " dash preserves charge time")
+		check(actor.charging if id == "hammerman" else not actor.charge_key.is_empty(), id + " dash preserves preparation")
+		actor.release_charge()
+		near(actor.charge_time, 1.0, id + " release waits for dash")
+		actor.dash_left = 0.0
+		actor.release_charge()
+		check(actor.swing_active if id == "hammerman" else not actor.action.is_empty(), id + " releases after dash")
+		actor.queue_free()
 	# Deterministic fixed-clock smoke combat for all nine AI implementations.
 	game.start_duel()
 	game.simulation_batch = true

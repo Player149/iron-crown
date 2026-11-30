@@ -40,7 +40,7 @@ func has_skill(key: String) -> bool:
 	return key in ["e", "r"] or (key == "q" and definition.unlock_level == 21)
 
 func can_start_cancel_action() -> bool:
-	return action.is_empty() and super.can_start_cancel_action()
+	return (action.is_empty() or basic_swing) and super.can_start_cancel_action()
 
 func can_guard() -> bool:
 	return guard != null or archetype in ["sky_knight", "ultimate_hammer"]
@@ -78,8 +78,11 @@ func ai_control(dt: float) -> void:
 func apply_action_movement() -> void:
 	if not charge_key.is_empty(): velocity *= 0.30
 	if not action.is_empty():
-		facing = action_facing
-		velocity *= float(action_data.get("movement", 0.25))
+		if basic_swing:
+			action_facing = facing
+		else:
+			facing = action_facing
+			velocity *= float(action_data.get("movement", 0.25))
 
 func tick(dt: float) -> void:
 	if not alive: return
@@ -187,7 +190,7 @@ func brace(enabled: bool) -> void:
 	else: remove_poise_modifier("brace")
 
 func dash(direction: Vector2 = Vector2.ZERO) -> void:
-	if not action.is_empty(): return
+	if not action.is_empty() and not basic_swing: return
 	super.dash(direction)
 	if dash_left > 0.0:
 		match archetype:
@@ -196,7 +199,7 @@ func dash(direction: Vector2 = Vector2.ZERO) -> void:
 			"energy_knight": dash_velocity *= 1.15
 
 func skill(key: String) -> void:
-	if not has_skill(key) or not can_act() or not arena.active() or cooldown[key] > 0.0 or dash_left > 0.0 or not action.is_empty() or not charge_key.is_empty(): return
+	if not has_skill(key) or not can_act() or not arena.active() or cooldown[key] > 0.0 or dash_left > 0.0 or (not action.is_empty() and not basic_swing) or not charge_key.is_empty(): return
 	var guarded := blocking
 	if guard_busy():
 		if archetype != "greatsword" or key != "e": return
@@ -213,6 +216,7 @@ func skill(key: String) -> void:
 		"greatsword":
 			if key == "r":
 				if not spend_stamina(cost): return
+				cancel_basic_attack()
 				charge_key = "r"
 				charge_time = 0.0
 				started = true
@@ -267,7 +271,7 @@ func target_point(maximum: float) -> Vector2:
 	return point.clamp(bounds.position, bounds.end)
 
 func begin_action(name_: String, seconds: float, times: Array, data: Dictionary, cost: float = 0.0) -> bool:
-	if not action.is_empty() or not can_start_cancel_action() or not arena.active(): return false
+	if (not action.is_empty() and not basic_swing) or not can_start_cancel_action() or not arena.active(): return false
 	if cost > 0.0 and not spend_stamina(cost): return false
 	cancel_basic_attack()
 	action = name_
@@ -276,7 +280,10 @@ func begin_action(name_: String, seconds: float, times: Array, data: Dictionary,
 	fired_events.clear()
 	action_facing = facing
 	attack_lock = seconds
-	basic_swing = false
+	basic_swing = name_ in ["basic", "charged_slam"]
+	swing_active = basic_swing
+	swing_hit_committed = false
+	if basic_swing: velocity = Vector2.ZERO
 	if guard != null: guard.reset()
 	set_poise_modifier("advanced_action", float(data.get("poise", 0.0)), seconds)
 	var animation := Animation.new()
@@ -303,6 +310,7 @@ func action_event(expected: String, index: int) -> void:
 	if arena.queue_combat_event(action_event.bind(expected, index)): return
 	if action != expected or fired_events.has(index) or not can_act() or not arena.active() or is_queued_for_deletion(): return
 	fired_events[index] = true
+	if basic_swing and (action != "charged_slam" or index == 1): swing_hit_committed = true
 	match action:
 		"instinct":
 			gain_shield(0.10, 3.0)
@@ -355,6 +363,8 @@ func finish_action(expected: String) -> void:
 	action_data.clear()
 	action_hits.clear()
 	attack_lock = 0.0
+	basic_swing = false
+	swing_active = false
 	dash_left = 0.0
 	remove_poise_modifier("advanced_action")
 	reset_weapon_pose()
@@ -413,7 +423,7 @@ func contact_path(start: Vector2, finish: Vector2) -> void:
 			break
 
 func release_charge() -> void:
-	if charge_key.is_empty(): return
+	if charge_key.is_empty() or dash_left > 0.0: return
 	var key := charge_key
 	var ratio := clampf(charge_time / 3.0, 0.0, 1.0)
 	clear_basic_preparation()
@@ -423,6 +433,15 @@ func release_charge() -> void:
 	else:
 		slam_charge = ratio
 		if begin_action("charged_slam", 0.85, [0.05, 0.36], {"power": lerpf(1.3, 2.8, ratio), "reach": lerpf(85.0, 165.0, ratio), "arc": 360.0 if ratio >= 0.15 else 110.0, "stagger": lerpf(40.0, 75.0, ratio)}, arena.balance.attack_stamina_cost): cooldown.attack = 0.95 / attack_speed
+
+func cancel_basic_attack(preserve_preparation: bool = false) -> void:
+	if basic_swing:
+		action = ""
+		action_data.clear()
+		action_hits.clear()
+		fired_events.clear()
+		remove_poise_modifier("advanced_action")
+	super.cancel_basic_attack(preserve_preparation)
 
 func clear_basic_preparation() -> void:
 	charge_key = ""
@@ -504,7 +523,7 @@ func ai_use_class_skill(distance: float, reach: float, retreating: bool, target_
 	return false
 
 func ai_defend(threat: float, escape: Vector2, dt: float) -> bool:
-	if not action.is_empty() or not charge_key.is_empty(): return false
+	if (not action.is_empty() and not basic_swing) or not charge_key.is_empty(): return false
 	if archetype == "dual_blade" and threat <= arena.balance.perfect_guard_window and action.is_empty() and parry_cooldown <= 0.0:
 		parry_stance = true
 		active_parry()

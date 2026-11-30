@@ -189,6 +189,8 @@ func tick(dt: float) -> void:
 	if guard != null: guard.tick(dt)
 	if exhaustion_left <= 0.0 and (hitstun_left > 0.0 or (not guard_busy() and attack_lock <= 0.0)):
 		stamina = minf(max_stamina, stamina + arena.balance.stamina_regen * dt)
+	if basic_swing and attack_lock > 0.0 and dash_left <= 0.0:
+		velocity *= arena.balance.swing_move_multiplier
 	if dash_left > 0 and can_act():
 		dash_left -= dt
 		velocity = dash_velocity
@@ -218,7 +220,7 @@ func player_control() -> void:
 	if guard != null: guard.requested = Input.is_action_pressed("block") or arena.touch_block
 	var multiplier = arena.balance.sprint_multiplier if Input.is_action_pressed("run") or arena.touch_run else 1.0
 	if guard_busy(): multiplier *= arena.balance.guard_move_multiplier
-	elif attack_lock > 0: multiplier *= arena.balance.swing_move_multiplier
+	elif attack_lock > 0 and not basic_swing: multiplier *= arena.balance.skill_swing_move_multiplier
 	velocity = move * speed * multiplier
 	if (not arena.touch_mode and Input.is_action_pressed("attack")) or arena.touch_attack: attack()
 	if arena.accept_edge_input:
@@ -265,7 +267,7 @@ func ai_control(dt: float) -> void:
 	var move := direction if distance > preferred + 5.0 else Vector2.ZERO
 	if retreating or distance < preferred - 12.0:
 		move = escape
-	velocity = move * speed * (arena.balance.swing_move_multiplier if attack_lock > 0.0 else 1.0)
+	velocity = move * speed * (arena.balance.skill_swing_move_multiplier if attack_lock > 0.0 and not basic_swing else 1.0)
 
 	var threat := INF
 	if ai_target is CrownFighter:
@@ -343,7 +345,12 @@ func ai_defend(threat: float, escape: Vector2, dt: float) -> bool:
 		ai_reaction_left = randf_range(arena.balance.ai_player_reaction_seconds.x, arena.balance.ai_player_reaction_seconds.y)
 	elif facing_player:
 		ai_reaction_left = maxf(0.0, ai_reaction_left - dt)
-	if attack_lock > 0.0 or not pending_skills.is_empty(): return false
+	if not pending_skills.is_empty(): return false
+	if attack_lock > 0.0:
+		if basic_swing and threat <= arena.balance.ai_dodge_timing_window and (not facing_player or ai_reaction_left <= 0.0):
+			dash(escape)
+			return dash_left > 0.0
+		return false
 
 	var guard_windup: float = arena.balance.guard_windup
 	var can_guard_hit := false
@@ -445,8 +452,8 @@ func can_start_cancel_action() -> bool:
 	return can_act() and not guard_busy() and dash_left <= 0.0 and (attack_lock <= 0.0 or basic_swing)
 
 ## Valid dash/skill may cancel a basic swing (or a held basic attack), never refund costs.
-func cancel_basic_attack() -> void:
-	clear_basic_preparation()
+func cancel_basic_attack(preserve_preparation: bool = false) -> void:
+	if not preserve_preparation: clear_basic_preparation()
 	if not basic_swing: return
 	swing_active = false
 	basic_swing = false
@@ -498,7 +505,7 @@ func reset_weapon_pose() -> void:
 	$Visual/WeaponPivot1/WeaponPivot2.rotation = 0.0
 
 func spend_stamina(cost: float) -> bool:
-	if not can_act() or stamina < cost: return false
+	if not can_act() or stamina < cost or (basic_swing and attack_lock > 0.0 and stamina <= cost): return false
 	stamina = maxf(0.0, stamina - cost)
 	if stamina <= 0.0:
 		trigger_exhaustion()
@@ -525,6 +532,7 @@ func perform_swing(multiplier: float = 1.0, use_attack_cooldown: bool = true) ->
 	swing_power = multiplier
 	swing_active = true
 	basic_swing = use_attack_cooldown
+	if basic_swing: velocity = Vector2.ZERO
 	swing_hit_committed = false
 	var swing: Animation = $AnimationPlayer.get_animation("swing")
 	attack_lock = swing.length / attack_speed
@@ -566,8 +574,9 @@ func resolve_attack_hit() -> void:
 
 func dash(direction: Vector2 = Vector2.ZERO) -> void:
 	if not can_start_cancel_action() or cooldown.dash > 0.0 or not pending_skills.is_empty(): return
+	if stamina <= arena.balance.dash_stamina_cost: return
 	if not spend_stamina(arena.balance.dash_stamina_cost): return
-	cancel_basic_attack()
+	cancel_basic_attack(true)
 	if direction.length() < 0.1: direction = Vector2.from_angle(facing)
 	dash_left = arena.balance.dash_seconds
 	dash_velocity = direction.normalized() * arena.balance.dash_speed

@@ -49,6 +49,16 @@ func run() -> void:
 	var hp_before_swing = attack_target.hp
 	p.attack()
 	near(p.stamina, 90, "Attack consumes stamina")
+	near(game.balance.swing_move_multiplier, 0.0, "Basic attack movement defaults to zero")
+	near(game.balance.hitstun_recovery_immunity, 1.0, "Recovery immunity is one second")
+	p.cooldown.dash = 1.0
+	p.dash(Vector2.RIGHT)
+	check(p.basic_swing and p.swing_active, "Failed cooldown cancel preserves swing")
+	p.cooldown.dash = 0.0
+	p.stamina = game.balance.dash_stamina_cost
+	p.dash(Vector2.RIGHT)
+	check(p.basic_swing and p.exhaustion_left == 0.0, "Failed stamina cancel preserves swing")
+	p.stamina = 90.0
 	check(p.attack_lock > 0, "Attack startup/recovery action lock")
 	near(attack_target.hp, hp_before_swing, "Attack waits for swing hit timing")
 	p.get_node("AnimationPlayer").advance(0.201)

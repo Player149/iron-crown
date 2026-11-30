@@ -48,7 +48,7 @@ func tick(dt: float) -> void:
 	queue_redraw()
 
 func release_charge() -> void:
-	if not charging: return
+	if not charging or dash_left > 0.0: return
 	var power: float = 1.0 + charge_bonus_multiplier * clampf(charge_time / max_charge_seconds, 0.0, 1.0)
 	var charged: bool = charge_time >= charge_poise_threshold
 	clear_basic_preparation()

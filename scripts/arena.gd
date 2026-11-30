@@ -44,6 +44,9 @@ var touch_run: bool = false
 var touch_skills: Dictionary = {}
 var effects: Array = []
 var boss_finish_pending: bool = false
+var training_damage: float = 0.0
+var training_hits: int = 0
+@export var training_size: Vector2 = Vector2(2200, 1600)
 var duel_enemy
 var duel_player_class: String = "swordsman"
 var duel_enemy_class: String = "hammerman"
@@ -118,7 +121,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if active() and coronation != null:
 			toggle_coronation_fast_forward()
 			get_viewport().set_input_as_handled()
-	if event.is_action_pressed("pause") and mode in ["play", "boss", "duel"]:
+	if event.is_action_pressed("pause") and mode in ["play", "boss", "duel", "training"]:
 		paused = not paused
 		ui.show_pause(paused)
 	# Number keys invest without interrupting movement, combat or AI.
@@ -135,10 +138,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			ui.invest_stat(CrownBuilds.ORDER[stat_index])
 			get_viewport().set_input_as_handled()
 	if active() and event.is_action_pressed("level_test") and mode == "play": add_xp(player, balance.xp_needed(player.level) - player.xp + 1)
-	if coronation == null and active() and event.is_action_pressed("boss_test"): start_boss(true)
+	if mode != "training" and coronation == null and active() and event.is_action_pressed("boss_test"): start_boss(true)
 
 func active() -> bool:
-	return mode in ["play", "boss", "duel"] and not paused
+	return mode in ["play", "boss", "duel", "training"] and not paused
 
 func start_coronation() -> void:
 	start_game(false, true)
@@ -341,6 +344,29 @@ func start_duel(player_class: String = "swordsman", enemy_class: String = "hamme
 	ui.show_game()
 	ui.notice("1대1 실전 테스트", "%s VS %s" % [player.class_name_text, duel_enemy.class_name_text])
 
+## Reuses actual character scenes and the fixed-step combat pipeline.
+func start_training(character_id: String = "knight") -> void:
+	if CrownCatalog.ROSTER.find(character_id) == null: return
+	start_duel(character_id, "knight")
+	fighters.erase(duel_enemy)
+	$Actors.remove_child(duel_enemy)
+	duel_enemy.queue_free()
+	mode = "training"
+	run_gold = 0
+	training_damage = 0.0
+	training_hits = 0
+	duel_enemy = FighterScene.instantiate()
+	duel_enemy.set_script(preload("res://scripts/training_dummy.gd"))
+	duel_enemy.arena = self
+	duel_enemy.position = balance.world_size / 2.0 + Vector2(180, 0)
+	$Actors.add_child(duel_enemy)
+	fighters.append(duel_enemy)
+	player.position = balance.world_size / 2.0 - Vector2(180, 0)
+	camera.position = player.position
+	ui.show_game()
+	ui.notice("캐릭터 연습장", "무한 체력 더미 · F3 공격 범위 · ESC 캐릭터 변경 / 초기화")
+	queue_redraw()
+
 func evolve_duel_path(f, id: String):
 	var definition = CrownCatalog.ROSTER.find(id)
 	if definition == null or definition.unlock_level <= 1: return f
@@ -354,6 +380,7 @@ func world_dimensions() -> Vector2:
 	return coronation.world() if coronation != null else balance.world_size
 
 func bounds() -> Rect2:
+	if mode == "training": return Rect2(balance.world_size / 2.0 - training_size / 2.0, training_size)
 	return Rect2(balance.world_size / 2.0 - balance.duel_size / 2.0, balance.duel_size) if mode == "duel" else (Rect2(500, 250, 2200, 1700) if mode == "boss" else Rect2(Vector2.ZERO, world_dimensions()))
 
 func fighter_bounds(f) -> Rect2:
@@ -504,12 +531,16 @@ func deal_damage(target, amount: float, source, direction_to_hit: Vector2 = Vect
 	if target is CrownFighter:
 		final = target.absorb_temporary_shield(final)
 	if final <= 0.0: return 0.0
-	final = minf(final, maxf(0.0, target.hp))
+	if not (mode == "training" and target == duel_enemy): final = minf(final, maxf(0.0, target.hp))
 	if duel:
 		# A fully absorbed shield hit is not a damage contribution.
 		target.damage_contributors[source.get_instance_id()] = combat_clock()
 		if coronation != null: coronation.record_damage(target, source, minf(final, target.hp))
-	target.hp -= final
+	if mode == "training" and target == duel_enemy:
+		training_damage += final
+		training_hits += 1
+	else:
+		target.hp -= final
 	if target is CrownFighter and target.hp > 0 and not was_blocking:
 		target.add_groggy(balance.groggy_hit * groggy_multiplier)
 		target.apply_hitstun(stagger_power, stagger_duration)
@@ -749,7 +780,7 @@ func revive() -> void:
 
 func return_menu() -> void:
 	clear_coronation()
-	if mode not in ["duel", "duel_result"] and run_gold > 0: bank_gold()
+	if mode not in ["duel", "duel_result", "training"] and run_gold > 0: bank_gold()
 	duel_enemy = null
 	$Zones.show()
 	mode = "menu"
